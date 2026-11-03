@@ -137,6 +137,14 @@ int32_t FlutterDesktopViewGetFrameRate(FlutterDesktopViewRef view) {
   return ViewFromHandle(view)->GetFrameRate();
 }
 
+bool FlutterDesktopViewGetWaylandHandles(FlutterDesktopViewRef view,
+                                         FlutterDesktopWaylandHandles* handles) {
+  if (!handles) {
+    return false;
+  }
+  return ViewFromHandle(view)->GetWaylandHandles(handles);
+}
+
 FlutterDesktopEngineRef FlutterDesktopEngineCreate(
     const FlutterDesktopEngineProperties* engine_properties) {
   flutter::FlutterProjectBundle project(*engine_properties);
