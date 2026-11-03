@@ -1318,6 +1318,18 @@ int32_t ELinuxWindowWayland::GetFrameRate() {
   return frame_rate_;
 }
 
+bool ELinuxWindowWayland::GetWaylandHandles(
+    FlutterDesktopWaylandHandles* handles) {
+  if (!IsValid() || !native_window_ || !native_window_->Surface()) {
+    return false;
+  }
+  handles->display = wl_display_;
+  handles->surface = native_window_->Surface();
+  handles->compositor = wl_compositor_;
+  handles->subcompositor = wl_subcompositor_;
+  return true;
+}
+
 bool ELinuxWindowWayland::DispatchEvent() {
   if (!IsValid()) {
     ELINUX_LOG(ERROR) << "Wayland display is invalid.";
