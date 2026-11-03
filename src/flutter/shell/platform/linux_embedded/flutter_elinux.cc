@@ -308,6 +308,15 @@ bool FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
       ->MarkTextureFrameAvailable(texture_id);
 }
 
+bool FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailableWithDamage(
+    FlutterDesktopTextureRegistrarRef texture_registrar,
+    int64_t texture_id,
+    size_t num_rects,
+    const FlutterDesktopRect* damage_rects) {
+  return TextureRegistrarFromHandle(texture_registrar)
+      ->MarkTextureFrameAvailableWithDamage(texture_id, num_rects, damage_rects);
+}
+
 void FlutterDesktopRegisterPlatformViewFactory(
     FlutterDesktopPluginRegistrarRef registrar,
     const char* view_type,

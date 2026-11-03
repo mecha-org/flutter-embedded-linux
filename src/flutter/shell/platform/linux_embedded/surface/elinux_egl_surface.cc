@@ -109,6 +109,12 @@ bool ELinuxEGLSurface::SwapBuffers() const {
 // https://github.com/flutter/engine/blob/main/examples/glfw_drm/FlutterEmbedderGLFW.cc
 
 bool ELinuxEGLSurface::SwapBuffers(const FlutterPresentInfo* info) {
+  if (info && info->frame_damage.num_rects > 0) {
+    const auto& rect = info->frame_damage.damage[0];
+    ELINUX_LOG(INFO) << "[SwapBuffers] Frame damage: (" << rect.left << ", "
+                     << rect.top << ", " << (rect.right - rect.left) << "x"
+                     << (rect.bottom - rect.top) << ")";
+  }
   // Free the existing damage that was allocated to this frame.
   if (existing_damage_map_.find(info->fbo_id) != existing_damage_map_.end() &&
       existing_damage_map_[info->fbo_id] != nullptr) {

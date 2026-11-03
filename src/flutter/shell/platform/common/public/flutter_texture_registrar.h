@@ -189,6 +189,14 @@ typedef struct {
   };
 } FlutterDesktopTextureInfo;
 
+// A rectangle descriptor. The right and bottom edges are exclusive.
+typedef struct {
+  double left;
+  double top;
+  double right;
+  double bottom;
+} FlutterDesktopRect;
+
 // Registers a new texture with the Flutter engine and returns the texture ID.
 // This function can be called from any thread.
 FLUTTER_EXPORT int64_t FlutterDesktopTextureRegistrarRegisterExternalTexture(
@@ -212,6 +220,19 @@ FLUTTER_EXPORT bool
 FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
     FlutterDesktopTextureRegistrarRef texture_registrar,
     int64_t texture_id);
+
+// Marks that a new texture frame is available with dirty damage regions for a
+// given |texture_id|. Rectangles are in the texture's pixel coordinates.
+// Passing zero rectangles notifies the engine without damage information.
+// Returns true on success or false if the texture or damage arguments are
+// invalid.
+// This function can be called from any thread.
+FLUTTER_EXPORT bool
+FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailableWithDamage(
+    FlutterDesktopTextureRegistrarRef texture_registrar,
+    int64_t texture_id,
+    size_t num_rects,
+    const FlutterDesktopRect* damage_rects);
 
 #if defined(__cplusplus)
 }  // extern "C"
