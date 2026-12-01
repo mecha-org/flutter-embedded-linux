@@ -71,6 +71,9 @@ class FlutterELinuxView : public WindowBindingHandlerDelegate {
   // Returns the frame rate of the display.
   int32_t GetFrameRate();
 
+  // Returns the native Wayland objects, or false on other backends.
+  bool GetWaylandHandles(FlutterDesktopWaylandHandles* handles);
+
   // Callbacks for clearing context, settings context and swapping buffers.
   void* ProcResolver(const char* name);
   bool MakeCurrent();

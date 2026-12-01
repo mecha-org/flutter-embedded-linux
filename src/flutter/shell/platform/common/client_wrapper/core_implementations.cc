@@ -210,6 +210,14 @@ bool TextureRegistrarImpl::MarkTextureFrameAvailable(int64_t texture_id) {
       texture_registrar_ref_, texture_id);
 }
 
+bool TextureRegistrarImpl::MarkTextureFrameAvailableWithDamage(
+    int64_t texture_id,
+    size_t num_rects,
+    const FlutterDesktopRect* damage_rects) {
+  return FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailableWithDamage(
+      texture_registrar_ref_, texture_id, num_rects, damage_rects);
+}
+
 void TextureRegistrarImpl::UnregisterTexture(int64_t texture_id,
                                              std::function<void()> callback) {
   if (callback == nullptr) {

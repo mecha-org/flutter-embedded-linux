@@ -28,6 +28,12 @@ class TextureRegistrarImpl : public TextureRegistrar {
   bool MarkTextureFrameAvailable(int64_t texture_id) override;
 
   // |flutter::TextureRegistrar|
+  bool MarkTextureFrameAvailableWithDamage(
+      int64_t texture_id,
+      size_t num_rects,
+      const FlutterDesktopRect* damage_rects) override;
+
+  // |flutter::TextureRegistrar|
   void UnregisterTexture(int64_t texture_id,
                          std::function<void()> callback) override;
 
