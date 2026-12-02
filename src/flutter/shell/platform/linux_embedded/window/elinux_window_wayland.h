@@ -124,6 +124,14 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
   // Get window decorations height in physical pixels.
   uint32_t WindowDecorationsPhysicalHeight() const;
 
+  // Integer scale of the outputs the window is on (the largest), or of all
+  // known outputs before the window has entered one.
+  int32_t OutputBufferScale() const;
+
+  // Sets the window size in physical pixels; view_properties_ follows in
+  // logical pixels (physical / current_scale_).
+  void SetPhysicalSize(int32_t width_px, int32_t height_px);
+
   static const wl_registry_listener kWlRegistryListener;
   static const xdg_wm_base_listener kXdgWmBaseListener;
   static const xdg_surface_listener kXdgSurfaceListener;
@@ -153,6 +161,12 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
   std::unique_ptr<WindowDecorationsWayland> window_decorations_;
   wl_surface* wl_current_surface_;
   wl_subcompositor* wl_subcompositor_;
+  // Wayland buffer scale: the integer output scale that converts surface
+  // coordinates (window sizes, pointer and touch positions) to physical
+  // pixels. Kept apart from current_scale_, Flutter's device pixel ratio,
+  // which may be fractional when forced (e.g. 2.57 on a scale-2 output).
+  int32_t buffer_scale_ = 1;
+
   bool restore_window_required_ = false;
   int32_t restore_window_width_;
   int32_t restore_window_height_;
