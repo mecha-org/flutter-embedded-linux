@@ -39,6 +39,10 @@ class SurfaceGl final : public SurfaceBase, public SurfaceGlDelegate {
 
   // |SurfaceGlDelegate|
   void* GlProcResolver(const char* name) const override;
+
+ private:
+  // Tells the native window the size of the frame about to be swapped.
+  void NotifyWillSwap() const;
 };
 
 }  // namespace flutter

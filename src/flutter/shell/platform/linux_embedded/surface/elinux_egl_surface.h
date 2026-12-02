@@ -33,6 +33,9 @@ class ELinuxEGLSurface {
 
   bool SwapBuffers() const;
 
+  // The size of the buffer being drawn, as EGL reports it.
+  bool QuerySize(int32_t* width_px, int32_t* height_px) const;
+
   bool SwapBuffers(const FlutterPresentInfo* info);
 
   void PopulateExistingDamage(const intptr_t fbo_id,
