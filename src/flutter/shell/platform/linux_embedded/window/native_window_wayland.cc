@@ -4,7 +4,11 @@
 
 #include "flutter/shell/platform/linux_embedded/window/native_window_wayland.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "flutter/shell/platform/linux_embedded/logger.h"
+#include "wayland/protocols/viewporter-client-protocol.h"
 
 namespace flutter {
 
@@ -80,6 +84,40 @@ bool NativeWindowWayland::Resize(const size_t width_px,
   width_ = width_px;
   height_ = height_px;
   return true;
+}
+
+void NativeWindowWayland::SetViewport(wp_viewport* viewport,
+                                      double surface_scale) {
+  std::lock_guard<std::mutex> lock(viewport_mutex_);
+  if (viewport_ && viewport != viewport_) {
+    destination_width_ = -1;
+    destination_height_ = -1;
+  }
+  viewport_ = viewport;
+  surface_scale_ = surface_scale;
+}
+
+void NativeWindowWayland::WillSwapBuffers(int32_t width_px,
+                                          int32_t height_px) {
+  std::lock_guard<std::mutex> lock(viewport_mutex_);
+  if (!viewport_) {
+    return;
+  }
+  int32_t width = -1;
+  int32_t height = -1;
+  if (surface_scale_ > 0) {
+    width = std::max(1, static_cast<int32_t>(
+                            std::lround(width_px / surface_scale_)));
+    height = std::max(1, static_cast<int32_t>(
+                             std::lround(height_px / surface_scale_)));
+  }
+  if (width == destination_width_ && height == destination_height_) {
+    return;
+  }
+  // Double-buffered: applies with the commit eglSwapBuffers makes next.
+  wp_viewport_set_destination(viewport_, width, height);
+  destination_width_ = width;
+  destination_height_ = height;
 }
 
 }  // namespace flutter

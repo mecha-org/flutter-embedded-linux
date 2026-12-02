@@ -1631,6 +1631,9 @@ void ELinuxWindowWayland::DestroyRenderSurface() {
     wp_fractional_scale_ = nullptr;
   }
   if (wp_viewport_) {
+    if (native_window_) {
+      native_window_->SetViewport(nullptr, 0);
+    }
     wp_viewport_destroy(wp_viewport_);
     wp_viewport_ = nullptr;
   }
@@ -2181,22 +2184,17 @@ void ELinuxWindowWayland::ApplySurfaceScale() {
   }
   wl_surface* surface = native_window_->Surface();
   surface_uses_viewport_ = UsesFractionalScale() && wp_viewport_;
+  // The viewport size is set with each frame, from its buffer size (see
+  // NativeWindowWayland::WillSwapBuffers): set here, it would apply to a
+  // frame of the old size still on its way while the window resizes, which
+  // the compositor would show stretched.
   if (surface_uses_viewport_) {
-    // The buffer is the window's physical size, as the native window was
-    // created (rotated by 90 or 270 degrees, it is swapped).
-    int32_t width = SurfaceWidth();
-    int32_t height = SurfaceHeight();
-    if (current_rotation_ == 90 || current_rotation_ == 270) {
-      std::swap(width, height);
-    }
     wl_surface_set_buffer_scale(surface, 1);
-    wp_viewport_set_destination(wp_viewport_, width, height);
+    native_window_->SetViewport(wp_viewport_, surface_scale_);
   } else {
     wl_surface_set_buffer_scale(
         surface, static_cast<int32_t>(std::lround(surface_scale_)));
-    if (wp_viewport_) {
-      wp_viewport_set_destination(wp_viewport_, -1, -1);
-    }
+    native_window_->SetViewport(wp_viewport_, 0);
   }
 }
 
@@ -2232,10 +2230,6 @@ void ELinuxWindowWayland::SetPhysicalSize(int32_t width_px,
       static_cast<int32_t>(std::lround(physical_width_ / current_scale_));
   view_properties_.height =
       static_cast<int32_t>(std::lround(physical_height_ / current_scale_));
-  // With a fractional scale the viewport follows the window size.
-  if (surface_uses_viewport_) {
-    ApplySurfaceScale();
-  }
 }
 
 uint32_t ELinuxWindowWayland::WindowDecorationsPhysicalHeight() const {
