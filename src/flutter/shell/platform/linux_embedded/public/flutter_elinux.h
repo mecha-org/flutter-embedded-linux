@@ -186,6 +186,14 @@ FLUTTER_EXPORT bool FlutterDesktopViewGetWaylandHandles(
     FlutterDesktopViewRef view,
     FlutterDesktopWaylandHandles* handles);
 
+// Returns the physical pixels per Wayland surface coordinate unit of |view|:
+// the compositor's fractional scale (e.g. 2.75) when it sends one through
+// wp_fractional_scale_v1, else the integer output scale. Surface coordinates
+// are what subsurfaces of the view are positioned and sized in. Returns 0
+// when the view is not running on the Wayland backend.
+FLUTTER_EXPORT double FlutterDesktopViewGetWaylandSurfaceScale(
+    FlutterDesktopViewRef view);
+
 // ========== Engine ==========
 
 // Creates a Flutter engine with the given properties.
