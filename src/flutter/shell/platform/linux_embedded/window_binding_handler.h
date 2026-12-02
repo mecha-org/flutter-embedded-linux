@@ -70,6 +70,10 @@ class WindowBindingHandler {
     return false;
   }
 
+  // Physical pixels per Wayland surface coordinate unit. Only the Wayland
+  // backend overrides this; 0 elsewhere.
+  virtual double GetWaylandSurfaceScale() { return 0; }
+
   // Sets the cursor that should be used when the mouse is over the Flutter
   // content. See mouse_cursor.dart for the values and meanings of cursor_name.
   virtual void UpdateFlutterCursor(const std::string& cursor_name) = 0;

@@ -145,6 +145,10 @@ bool FlutterDesktopViewGetWaylandHandles(FlutterDesktopViewRef view,
   return ViewFromHandle(view)->GetWaylandHandles(handles);
 }
 
+double FlutterDesktopViewGetWaylandSurfaceScale(FlutterDesktopViewRef view) {
+  return ViewFromHandle(view)->GetWaylandSurfaceScale();
+}
+
 FlutterDesktopEngineRef FlutterDesktopEngineCreate(
     const FlutterDesktopEngineProperties* engine_properties) {
   flutter::FlutterProjectBundle project(*engine_properties);

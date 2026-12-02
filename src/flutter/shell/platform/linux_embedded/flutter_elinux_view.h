@@ -74,6 +74,9 @@ class FlutterELinuxView : public WindowBindingHandlerDelegate {
   // Returns the native Wayland objects, or false on other backends.
   bool GetWaylandHandles(FlutterDesktopWaylandHandles* handles);
 
+  // Physical pixels per Wayland surface coordinate unit, or 0 off Wayland.
+  double GetWaylandSurfaceScale();
+
   // Callbacks for clearing context, settings context and swapping buffers.
   void* ProcResolver(const char* name);
   bool MakeCurrent();

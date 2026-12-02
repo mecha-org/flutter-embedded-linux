@@ -36,6 +36,15 @@ We would be grateful if you could give us feedback on bugs and new feature reque
 - API compatibility with Flutter desktop for Windows and GLFW
   - APIs such as MethodChannel and EventChannel are completely the same as those in Flutter desktop for Windows and GLFW
 
+## Mecha fork
+
+Changes on top of upstream, used by [mechanix-browser](https://github.com/mecha-org/mechanix-browser) and [webview_cef](https://github.com/mecha-org/webview_cef):
+
+- **Fractional scale (Wayland):** follows the compositor's scale (e.g. 2.75) through `wp_fractional_scale_v1` and `wp_viewporter`, drawing at the exact screen size. The starting scale comes from `xdg-output`, so the first frame is already the right size. `-s` / `--force-scale-factor` also accepts fractional values.
+- **Plugin subsurfaces:** `FlutterDesktopViewGetWaylandHandles` returns the native Wayland objects and `FlutterDesktopViewGetWaylandSurfaceScale` returns physical pixels per surface unit, so a plugin can present on its own subsurface.
+- **Texture damage:** `FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailableWithDamage` marks only the changed part of a texture as damaged.
+- **Cross builds:** `-DWAYLAND_PROTOCOLS_DATADIR=<dir>` points at the protocol XMLs when the sysroot lacks wayland-protocols.
+
 ## Documentation
 Documentation for this software can be found at [Wiki](https://github.com/flutter-elinux/flutter-embedded-linux/wiki).
 
