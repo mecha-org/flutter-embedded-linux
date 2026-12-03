@@ -122,6 +122,20 @@ typedef struct {
   bool enable_vsync;
 } FlutterDesktopViewProperties;
 
+// Native Wayland objects backing a view. The pointers are borrowed: they stay
+// owned by the embedder and are valid for the lifetime of the view. Typed as
+// void* so this header does not depend on wayland-client.
+typedef struct {
+  // struct wl_display*
+  void* display;
+  // struct wl_surface* that Flutter renders into.
+  void* surface;
+  // struct wl_compositor*
+  void* compositor;
+  // struct wl_subcompositor*, may be null if the compositor lacks it.
+  void* subcompositor;
+} FlutterDesktopWaylandHandles;
+
 // ========== View Controller ==========
 
 // Creates a view that hosts and displays the given engine instance.
@@ -164,6 +178,21 @@ FLUTTER_EXPORT bool FlutterDesktopViewDispatchEvent(FlutterDesktopViewRef view);
 // Returns the display frame rate by the given controller.
 FLUTTER_EXPORT int32_t
 FlutterDesktopViewGetFrameRate(FlutterDesktopViewRef view);
+
+// Fills |handles| with the native Wayland objects backing |view|. Returns false
+// (leaving |handles| untouched) when the view is not running on the Wayland
+// backend.
+FLUTTER_EXPORT bool FlutterDesktopViewGetWaylandHandles(
+    FlutterDesktopViewRef view,
+    FlutterDesktopWaylandHandles* handles);
+
+// Returns the physical pixels per Wayland surface coordinate unit of |view|:
+// the compositor's fractional scale (e.g. 2.75) when it sends one through
+// wp_fractional_scale_v1, else the integer output scale. Surface coordinates
+// are what subsurfaces of the view are positioned and sized in. Returns 0
+// when the view is not running on the Wayland backend.
+FLUTTER_EXPORT double FlutterDesktopViewGetWaylandSurfaceScale(
+    FlutterDesktopViewRef view);
 
 // ========== Engine ==========
 

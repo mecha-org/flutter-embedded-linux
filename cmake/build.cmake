@@ -38,7 +38,11 @@ elseif(${BACKEND_TYPE} STREQUAL "X11")
     "src/flutter/shell/platform/linux_embedded/window/native_window_x11.cc")
 else()
   include(cmake/generate_wayland_protocols.cmake)
-  pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
+  # Overridable: the XMLs are architecture-independent, and cross sysroots
+  # often lack wayland-protocols.
+  if(NOT WAYLAND_PROTOCOLS_DATADIR)
+    pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
+  endif()
   set(_wayland_protocols_xml_dir "${WAYLAND_PROTOCOLS_DATADIR}")
   set(_wayland_protocols_src_dir "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/wayland/protocols")
   file(MAKE_DIRECTORY "${_wayland_protocols_src_dir}")
@@ -68,6 +72,21 @@ else()
     CODE_FILE "${_wayland_protocols_src_dir}/xdg-decoration-unstable-v1-protocol.c"
     HEADER_FILE "${_wayland_protocols_src_dir}/xdg-decoration-unstable-v1-protocol.h")
 
+  generate_wayland_client_protocol(
+    PROTOCOL_FILE "${_wayland_protocols_xml_dir}/stable/viewporter/viewporter.xml"
+    CODE_FILE "${_wayland_protocols_src_dir}/viewporter-protocol.c"
+    HEADER_FILE "${_wayland_protocols_src_dir}/viewporter-client-protocol.h")
+
+  generate_wayland_client_protocol(
+    PROTOCOL_FILE "${_wayland_protocols_xml_dir}/unstable/xdg-output/xdg-output-unstable-v1.xml"
+    CODE_FILE "${_wayland_protocols_src_dir}/xdg-output-unstable-v1-protocol.c"
+    HEADER_FILE "${_wayland_protocols_src_dir}/xdg-output-unstable-v1-client-protocol.h")
+
+  generate_wayland_client_protocol(
+    PROTOCOL_FILE "${_wayland_protocols_xml_dir}/staging/fractional-scale/fractional-scale-v1.xml"
+    CODE_FILE "${_wayland_protocols_src_dir}/fractional-scale-v1-protocol.c"
+    HEADER_FILE "${_wayland_protocols_src_dir}/fractional-scale-v1-client-protocol.h")
+
   add_definitions(-DFLUTTER_TARGET_BACKEND_WAYLAND)
   add_definitions(-DDISPLAY_BACKEND_TYPE_WAYLAND)
   set(DISPLAY_BACKEND_SRC
@@ -76,6 +95,9 @@ else()
     "${_wayland_protocols_src_dir}/text-input-unstable-v3-protocol.c"
     "${_wayland_protocols_src_dir}/presentation-time-protocol.c"
     "${_wayland_protocols_src_dir}/xdg-decoration-unstable-v1-protocol.c"
+    "${_wayland_protocols_src_dir}/viewporter-protocol.c"
+    "${_wayland_protocols_src_dir}/fractional-scale-v1-protocol.c"
+    "${_wayland_protocols_src_dir}/xdg-output-unstable-v1-protocol.c"
     "src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.cc"
     "src/flutter/shell/platform/linux_embedded/window/native_window_wayland.cc"
     "src/flutter/shell/platform/linux_embedded/window/native_window_wayland_decoration.cc"
@@ -269,7 +291,9 @@ if(${BACKEND_TYPE} MATCHES "^DRM-(GBM|EGLSTREAM)$")
   endif()
 endif()
 
-set(FLUTTER_EMBEDDER_LIB "${CMAKE_CURRENT_SOURCE_DIR}/build/libflutter_engine.so")
+# Overridable so cross builds can link the target architecture's engine.
+set(FLUTTER_EMBEDDER_LIB "${CMAKE_CURRENT_SOURCE_DIR}/build/libflutter_engine.so"
+    CACHE FILEPATH "libflutter_engine.so to link against")
 set(CMAKE_SKIP_RPATH true)
 target_link_libraries(${TARGET}
   PRIVATE

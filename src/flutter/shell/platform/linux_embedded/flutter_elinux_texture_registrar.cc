@@ -4,6 +4,8 @@
 
 #include "flutter/shell/platform/linux_embedded/flutter_elinux_texture_registrar.h"
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <mutex>
 
@@ -98,9 +100,89 @@ void FlutterELinuxTextureRegistrar::UnregisterTexture(int64_t texture_id,
 
 bool FlutterELinuxTextureRegistrar::MarkTextureFrameAvailable(
     int64_t texture_id) {
+  {
+    std::lock_guard<std::mutex> lock(map_mutex_);
+    if (textures_.find(texture_id) == textures_.end()) {
+      return false;
+    }
+  }
   engine_->task_runner()->RunNowOrPostTask([engine = engine_, texture_id]() {
     engine->MarkExternalTextureFrameAvailable(texture_id);
   });
+  return true;
+}
+
+bool FlutterELinuxTextureRegistrar::MarkTextureFrameAvailableWithDamage(
+    int64_t texture_id,
+    size_t num_rects,
+    const FlutterDesktopRect* damage_rects) {
+  if (num_rects > 0 && damage_rects == nullptr) {
+    return false;
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(map_mutex_);
+    if (textures_.find(texture_id) == textures_.end()) {
+      return false;
+    }
+  }
+
+  if (num_rects > 0) {
+    FlutterRect union_rect = {
+        damage_rects[0].left,
+        damage_rects[0].top,
+        damage_rects[0].right,
+        damage_rects[0].bottom,
+    };
+    if (!std::isfinite(union_rect.left) ||
+        !std::isfinite(union_rect.top) ||
+        !std::isfinite(union_rect.right) ||
+        !std::isfinite(union_rect.bottom) ||
+        union_rect.right <= union_rect.left ||
+        union_rect.bottom <= union_rect.top) {
+      return false;
+    }
+    for (size_t i = 1; i < num_rects; ++i) {
+      const FlutterDesktopRect& rect = damage_rects[i];
+      if (!std::isfinite(rect.left) || !std::isfinite(rect.top) ||
+          !std::isfinite(rect.right) || !std::isfinite(rect.bottom) ||
+          rect.right <= rect.left || rect.bottom <= rect.top) {
+        return false;
+      }
+      union_rect.left = std::min(union_rect.left, damage_rects[i].left);
+      union_rect.top = std::min(union_rect.top, damage_rects[i].top);
+      union_rect.right = std::max(union_rect.right, damage_rects[i].right);
+      union_rect.bottom = std::max(union_rect.bottom, damage_rects[i].bottom);
+    }
+    {
+      std::lock_guard<std::mutex> lock(damage_mutex_);
+      if (has_pending_damage_) {
+        pending_damage_.left = std::min(pending_damage_.left, union_rect.left);
+        pending_damage_.top = std::min(pending_damage_.top, union_rect.top);
+        pending_damage_.right = std::max(pending_damage_.right, union_rect.right);
+        pending_damage_.bottom = std::max(pending_damage_.bottom, union_rect.bottom);
+      } else {
+        pending_damage_ = union_rect;
+        has_pending_damage_ = true;
+      }
+    }
+  }
+  engine_->task_runner()->RunNowOrPostTask([engine = engine_, texture_id]() {
+    engine->MarkExternalTextureFrameAvailable(texture_id);
+  });
+  return true;
+}
+
+bool FlutterELinuxTextureRegistrar::GetAndClearPendingDamage(
+    FlutterRect* out_damage) {
+  std::lock_guard<std::mutex> lock(damage_mutex_);
+  if (!has_pending_damage_) {
+    return false;
+  }
+  if (out_damage) {
+    *out_damage = pending_damage_;
+  }
+  has_pending_damage_ = false;
   return true;
 }
 

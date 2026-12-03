@@ -137,6 +137,18 @@ int32_t FlutterDesktopViewGetFrameRate(FlutterDesktopViewRef view) {
   return ViewFromHandle(view)->GetFrameRate();
 }
 
+bool FlutterDesktopViewGetWaylandHandles(FlutterDesktopViewRef view,
+                                         FlutterDesktopWaylandHandles* handles) {
+  if (!handles) {
+    return false;
+  }
+  return ViewFromHandle(view)->GetWaylandHandles(handles);
+}
+
+double FlutterDesktopViewGetWaylandSurfaceScale(FlutterDesktopViewRef view) {
+  return ViewFromHandle(view)->GetWaylandSurfaceScale();
+}
+
 FlutterDesktopEngineRef FlutterDesktopEngineCreate(
     const FlutterDesktopEngineProperties* engine_properties) {
   flutter::FlutterProjectBundle project(*engine_properties);
@@ -306,6 +318,15 @@ bool FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
     int64_t texture_id) {
   return TextureRegistrarFromHandle(texture_registrar)
       ->MarkTextureFrameAvailable(texture_id);
+}
+
+bool FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailableWithDamage(
+    FlutterDesktopTextureRegistrarRef texture_registrar,
+    int64_t texture_id,
+    size_t num_rects,
+    const FlutterDesktopRect* damage_rects) {
+  return TextureRegistrarFromHandle(texture_registrar)
+      ->MarkTextureFrameAvailableWithDamage(texture_id, num_rects, damage_rects);
 }
 
 void FlutterDesktopRegisterPlatformViewFactory(

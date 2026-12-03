@@ -58,6 +58,11 @@ class NativeWindow {
   // backend. It is prepared to make the interface common.
   virtual void SwapBuffers() { /* do nothing. */ };
 
+  // Called on the raster thread right before a frame of |width_px| x
+  // |height_px| (its buffer size) is swapped, so state that must change with
+  // the buffer size lands in the same commit.
+  virtual void WillSwapBuffers(int32_t width_px, int32_t height_px) {}
+
  protected:
   EGLNativeWindowType window_;
   EGLNativeWindowType window_offscreen_;

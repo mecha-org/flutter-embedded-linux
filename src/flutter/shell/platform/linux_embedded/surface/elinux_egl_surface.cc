@@ -67,6 +67,19 @@ void ELinuxEGLSurface::SurfaceResize(const size_t width_px,
   height_px_ = height_px;
 }
 
+bool ELinuxEGLSurface::QuerySize(int32_t* width_px, int32_t* height_px) const {
+  EGLint width = 0;
+  EGLint height = 0;
+  if (eglQuerySurface(display_, surface_, EGL_WIDTH, &width) != EGL_TRUE ||
+      eglQuerySurface(display_, surface_, EGL_HEIGHT, &height) != EGL_TRUE ||
+      width <= 0 || height <= 0) {
+    return false;
+  }
+  *width_px = width;
+  *height_px = height;
+  return true;
+}
+
 bool ELinuxEGLSurface::MakeCurrent() const {
   if (eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE) {
     ELINUX_LOG(ERROR) << "Failed to make the EGL context current: "

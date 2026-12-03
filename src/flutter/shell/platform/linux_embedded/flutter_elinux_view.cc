@@ -511,6 +511,15 @@ int32_t FlutterELinuxView::GetFrameRate() {
   return binding_handler_->GetFrameRate();
 }
 
+bool FlutterELinuxView::GetWaylandHandles(
+    FlutterDesktopWaylandHandles* handles) {
+  return binding_handler_->GetWaylandHandles(handles);
+}
+
+double FlutterELinuxView::GetWaylandSurfaceScale() {
+  return binding_handler_->GetWaylandSurfaceScale();
+}
+
 FlutterTransformation FlutterELinuxView::GetRootSurfaceTransformation() {
   auto degree = binding_handler_->GetRotationDegree();
   if (view_rotation_degree_ != degree) {

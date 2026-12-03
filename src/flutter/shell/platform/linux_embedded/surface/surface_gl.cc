@@ -19,6 +19,7 @@ bool SurfaceGl::GLContextClearCurrent() const {
 }
 
 bool SurfaceGl::GLContextPresent(uint32_t fbo_id) const {
+  NotifyWillSwap();
   if (!onscreen_surface_->SwapBuffers()) {
     return false;
   }
@@ -27,6 +28,7 @@ bool SurfaceGl::GLContextPresent(uint32_t fbo_id) const {
 }
 
 bool SurfaceGl::GLContextPresentWithInfo(const FlutterPresentInfo* info) const {
+  NotifyWillSwap();
   if (!onscreen_surface_->SwapBuffers(info)) {
     return false;
   }
@@ -37,6 +39,14 @@ bool SurfaceGl::GLContextPresentWithInfo(const FlutterPresentInfo* info) const {
 void SurfaceGl::PopulateExistingDamage(const intptr_t fbo_id,
                                        FlutterDamage* existing_damage) const {
   onscreen_surface_->PopulateExistingDamage(fbo_id, existing_damage);
+}
+
+void SurfaceGl::NotifyWillSwap() const {
+  int32_t width_px = 0;
+  int32_t height_px = 0;
+  if (native_window_ && onscreen_surface_->QuerySize(&width_px, &height_px)) {
+    native_window_->WillSwapBuffers(width_px, height_px);
+  }
 }
 
 uint32_t SurfaceGl::GLContextFBO() const {

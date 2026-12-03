@@ -82,8 +82,9 @@ const xdg_surface_listener ELinuxWindowWayland::kXdgSurfaceListener = {
           auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
           constexpr int32_t x = 0;
           int32_t y = 0;
-          auto width = self->view_properties_.width;
-          auto height = self->view_properties_.height;
+          // Window geometry is in surface coordinates.
+          int32_t width = self->SurfaceWidth();
+          int32_t height = self->SurfaceHeight();
 
           if (self->window_decorations_) {
             // Shift the window position to the bottom to show decoration
@@ -96,7 +97,9 @@ const xdg_surface_listener ELinuxWindowWayland::kXdgSurfaceListener = {
 
             // clip
             if (self->display_max_height_ > 0) {
-              height = std::min(height, self->display_max_height_);
+              height = std::min(
+                  height, static_cast<int32_t>(self->display_max_height_ /
+                                               self->surface_scale_));
             }
           }
           xdg_surface_set_window_geometry(xdg_surface, x, y, width, height);
@@ -124,24 +127,32 @@ const xdg_toplevel_listener ELinuxWindowWayland::kXdgToplevelListener = {
             std::swap(width, height);
           }
 
-          int32_t next_width_dip = width;
-          int32_t next_height_dip = height;
+          // The size is in surface coordinates: surface_scale_ converts it to
+          // physical pixels, and current_scale_ (which may differ when
+          // forced) from there to logical pixels.
+          int32_t next_width = width;
+          int32_t next_height = height;
           if (self->restore_window_required_) {
             self->restore_window_required_ = false;
-            next_width_dip = self->restore_window_width_;
-            next_height_dip = self->restore_window_height_;
+            next_width = self->restore_window_width_;
+            next_height = self->restore_window_height_;
           }
+          const int32_t next_width_px = static_cast<int32_t>(
+              std::lround(next_width * self->surface_scale_));
+          const int32_t next_height_px = static_cast<int32_t>(
+              std::lround(next_height * self->surface_scale_));
 
-          if (!next_width_dip || !next_height_dip ||
-              (self->view_properties_.width == next_width_dip &&
-               self->view_properties_.height == next_height_dip)) {
+          if (!next_width_px || !next_height_px ||
+              (static_cast<int32_t>(self->GetCurrentWidth()) ==
+                   next_width_px &&
+               static_cast<int32_t>(self->GetCurrentHeight()) ==
+                   next_height_px)) {
             return;
           }
 
-          ELINUX_LOG(TRACE) << "request redraw: " << next_width_dip << ", "
-                            << next_height_dip;
-          self->view_properties_.width = next_width_dip;
-          self->view_properties_.height = next_height_dip;
+          ELINUX_LOG(TRACE) << "request redraw: " << next_width_px << "x"
+                            << next_height_px << " px";
+          self->SetPhysicalSize(next_width_px, next_height_px);
           self->request_redraw_ = true;
         },
     .close =
@@ -189,6 +200,42 @@ const wl_surface_listener ELinuxWindowWayland::kWlSurfaceListener = {
           self->entered_outputs_.erase(output_id);
           self->UpdateWindowScale();
         }};
+
+const wp_fractional_scale_v1_listener
+    ELinuxWindowWayland::kWpFractionalScaleListener = {
+        .preferred_scale =
+            [](void* data,
+               wp_fractional_scale_v1* wp_fractional_scale_v1,
+               uint32_t scale) {
+              ELINUX_LOG(INFO) << "Preferred fractional scale: "
+                               << scale / 120.0;
+              auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
+              self->preferred_scale_120_ = scale;
+              self->UpdateWindowScale();
+            },
+};
+
+const zxdg_output_v1_listener ELinuxWindowWayland::kZxdgOutputListener = {
+    .logical_position = [](void* data,
+                           zxdg_output_v1* zxdg_output_v1,
+                           int32_t x,
+                           int32_t y) -> void {},
+    .logical_size =
+        [](void* data, zxdg_output_v1* zxdg_output_v1, int32_t width,
+           int32_t height) -> void {
+          ELINUX_LOG(INFO) << "Output logical size: " << width << "x"
+                           << height;
+          auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
+          self->output_logical_width_ = width;
+          self->output_logical_height_ = height;
+        },
+    .done = [](void* data, zxdg_output_v1* zxdg_output_v1) -> void {},
+    .name = [](void* data, zxdg_output_v1* zxdg_output_v1, const char* name)
+        -> void {},
+    .description = [](void* data,
+                      zxdg_output_v1* zxdg_output_v1,
+                      const char* description) -> void {},
+};
 
 const wp_presentation_listener ELinuxWindowWayland::kWpPresentationListener = {
     .clock_id =
@@ -350,8 +397,8 @@ const wl_pointer_listener ELinuxWindowWayland::kWlPointerListener = {
       }
 
       if (self->binding_handler_delegate_) {
-        double x_px = wl_fixed_to_double(surface_x) * self->current_scale_;
-        double y_px = wl_fixed_to_double(surface_y) * self->current_scale_;
+        double x_px = wl_fixed_to_double(surface_x) * self->surface_scale_;
+        double y_px = wl_fixed_to_double(surface_y) * self->surface_scale_;
         self->binding_handler_delegate_->OnPointerMove(x_px, y_px);
         self->pointer_x_ = x_px;
         self->pointer_y_ = y_px;
@@ -393,8 +440,8 @@ const wl_pointer_listener ELinuxWindowWayland::kWlPointerListener = {
 
       auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
       if (self->binding_handler_delegate_) {
-        double x_px = wl_fixed_to_double(surface_x) * self->current_scale_;
-        double y_px = wl_fixed_to_double(surface_y) * self->current_scale_;
+        double x_px = wl_fixed_to_double(surface_x) * self->surface_scale_;
+        double y_px = wl_fixed_to_double(surface_y) * self->surface_scale_;
         self->binding_handler_delegate_->OnPointerMove(x_px, y_px);
         self->pointer_x_ = x_px;
         self->pointer_y_ = y_px;
@@ -446,8 +493,8 @@ const wl_pointer_listener ELinuxWindowWayland::kWlPointerListener = {
             self->restore_window_required_ = true;
           } else {
             // Stores original window size.
-            self->restore_window_width_ = self->view_properties_.width;
-            self->restore_window_height_ = self->view_properties_.height;
+            self->restore_window_width_ = self->SurfaceWidth();
+            self->restore_window_height_ = self->SurfaceHeight();
             self->restore_window_required_ = false;
 
             xdg_toplevel_set_maximized(self->xdg_toplevel_);
@@ -534,8 +581,8 @@ const wl_touch_listener ELinuxWindowWayland::kWlTouchListener = {
         // wl_touch reports surface-local (logical) coordinates, whereas the
         // engine expects physical pixels. Convert them the same way the
         // wl_pointer handlers do.
-        double x_px = wl_fixed_to_double(surface_x) * self->current_scale_;
-        double y_px = wl_fixed_to_double(surface_y) * self->current_scale_;
+        double x_px = wl_fixed_to_double(surface_x) * self->surface_scale_;
+        double y_px = wl_fixed_to_double(surface_y) * self->surface_scale_;
         self->binding_handler_delegate_->OnTouchDown(time, id, x_px, y_px);
       }
     },
@@ -563,8 +610,8 @@ const wl_touch_listener ELinuxWindowWayland::kWlTouchListener = {
       auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
       if (self->binding_handler_delegate_) {
         // See the comment in wl_touch_listener.down.
-        double x_px = wl_fixed_to_double(surface_x) * self->current_scale_;
-        double y_px = wl_fixed_to_double(surface_y) * self->current_scale_;
+        double x_px = wl_fixed_to_double(surface_x) * self->surface_scale_;
+        double y_px = wl_fixed_to_double(surface_y) * self->surface_scale_;
         self->binding_handler_delegate_->OnTouchMotion(time, id, x_px, y_px);
       }
     },
@@ -690,39 +737,22 @@ const wl_output_listener ELinuxWindowWayland::kWlOutputListener = {
           self->frame_rate_ = refresh;
         }
 
-        // wl_output reports physical pixels; the rest of the codebase tracks
-        // view_properties_ as logical DIP (physical_px == DIP * current_scale_)
-        // — convert once so the storage and clipping below share units, and
-        // the invariant view_properties_.width * current_scale_ == native_px
-        // holds consistently with xdg_toplevel_listener.configure.
-        const int32_t width_dip =
-            static_cast<int32_t>(width / self->current_scale_);
-        const int32_t height_dip =
-            static_cast<int32_t>(height / self->current_scale_);
-
+        // wl_output reports physical pixels, like the window's physical size.
         if (self->view_properties_.view_mode ==
             FlutterDesktopViewMode::kFullscreen) {
-          self->view_properties_.width = width_dip;
-          self->view_properties_.height = height_dip;
+          self->SetPhysicalSize(width, height);
           self->request_redraw_ = true;
         }
 
-        if (self->view_properties_.width > width_dip) {
+        const int32_t current_width_px = self->GetCurrentWidth();
+        const int32_t current_height_px = self->GetCurrentHeight();
+        if (current_width_px > width || current_height_px > height) {
           ELINUX_LOG(WARNING)
-              << "Requested width size(" << self->view_properties_.width << ") "
-              << "is larger than display size(" << width_dip
-              << ")"
-                 ", clipping";
-          self->view_properties_.width = width_dip;
-          self->request_redraw_ = true;
-        }
-        if (self->view_properties_.height > height_dip) {
-          ELINUX_LOG(WARNING)
-              << "Requested height size(" << self->view_properties_.height
-              << ") " << "is larger than display size(" << height_dip
-              << ")"
-                 ", clipping";
-          self->view_properties_.height = height_dip;
+              << "Requested size(" << current_width_px << "x"
+              << current_height_px << " px) is larger than display size("
+              << width << "x" << height << " px), clipping";
+          self->SetPhysicalSize(std::min(current_width_px, width),
+                                std::min(current_height_px, height));
           self->request_redraw_ = true;
         }
       }
@@ -1099,6 +1129,10 @@ ELinuxWindowWayland::ELinuxWindowWayland(
   view_properties_ = view_properties;
   current_scale_ =
       view_properties.force_scale_factor ? view_properties.scale_factor : 1.0;
+  SetPhysicalSize(
+      static_cast<int32_t>(std::lround(view_properties.width * current_scale_)),
+      static_cast<int32_t>(
+          std::lround(view_properties.height * current_scale_)));
   SetRotation(view_properties_.view_rotation);
 
   auto xcursor_size_string = std::getenv(kXcursorSizeEnvironmentKey);
@@ -1122,6 +1156,16 @@ ELinuxWindowWayland::ELinuxWindowWayland(
 
   wl_registry_add_listener(wl_registry_, &kWlRegistryListener, this);
   wl_display_roundtrip(wl_display_);
+
+  // The output's logical size gives the compositor's fractional scale
+  // before the window is shown, so the first frame is already drawn at it.
+  if (zxdg_output_manager_ && wl_output_ && wp_fractional_scale_manager_ &&
+      wp_viewporter_) {
+    zxdg_output_ =
+        zxdg_output_manager_v1_get_xdg_output(zxdg_output_manager_, wl_output_);
+    zxdg_output_v1_add_listener(zxdg_output_, &kZxdgOutputListener, this);
+    wl_display_roundtrip(wl_display_);
+  }
 
   for (auto& [seat, _] : seat_inputs_map_) {
     if (wl_data_device_manager_ && seat) {
@@ -1190,6 +1234,26 @@ ELinuxWindowWayland::~ELinuxWindowWayland() {
       zwp_text_input_manager_v3_destroy(zwp_text_input_manager_v3_);
       zwp_text_input_manager_v3_ = nullptr;
     }
+  }
+
+  if (zxdg_output_) {
+    zxdg_output_v1_destroy(zxdg_output_);
+    zxdg_output_ = nullptr;
+  }
+
+  if (zxdg_output_manager_) {
+    zxdg_output_manager_v1_destroy(zxdg_output_manager_);
+    zxdg_output_manager_ = nullptr;
+  }
+
+  if (wp_fractional_scale_manager_) {
+    wp_fractional_scale_manager_v1_destroy(wp_fractional_scale_manager_);
+    wp_fractional_scale_manager_ = nullptr;
+  }
+
+  if (wp_viewporter_) {
+    wp_viewporter_destroy(wp_viewporter_);
+    wp_viewporter_ = nullptr;
   }
 
   {
@@ -1318,6 +1382,22 @@ int32_t ELinuxWindowWayland::GetFrameRate() {
   return frame_rate_;
 }
 
+double ELinuxWindowWayland::GetWaylandSurfaceScale() {
+  return surface_scale_;
+}
+
+bool ELinuxWindowWayland::GetWaylandHandles(
+    FlutterDesktopWaylandHandles* handles) {
+  if (!IsValid() || !native_window_ || !native_window_->Surface()) {
+    return false;
+  }
+  handles->display = wl_display_;
+  handles->surface = native_window_->Surface();
+  handles->compositor = wl_compositor_;
+  handles->subcompositor = wl_subcompositor_;
+  return true;
+}
+
 bool ELinuxWindowWayland::DispatchEvent() {
   if (!IsValid()) {
     ELINUX_LOG(ERROR) << "Wayland display is invalid.";
@@ -1337,9 +1417,8 @@ bool ELinuxWindowWayland::DispatchEvent() {
 
     if (binding_handler_delegate_) {
       binding_handler_delegate_->OnWindowSizeChanged(
-          view_properties_.width * current_scale_,
-          view_properties_.height * current_scale_ -
-              WindowDecorationsPhysicalHeight());
+          GetCurrentWidth(),
+          GetCurrentHeight() - WindowDecorationsPhysicalHeight());
     }
     NotifyDisplayInfoUpdates();
   }
@@ -1402,19 +1481,31 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
     return false;
   }
 
-  if (view_properties_.view_mode == FlutterDesktopViewMode::kFullscreen) {
-    if (view_properties_.force_scale_factor && display_max_width_ > 0 &&
-        display_max_height_ > 0) {
-      // When force_scale_factor is active, the surface must be the native
-      // display resolution (display_max). Using display_max directly avoids
-      // floating-point rounding when current_scale_ is non-integer (e.g. 1.3).
-      width_px = display_max_width_;
-      height_px = display_max_height_;
-    } else {
-      width_px = view_properties_.width * current_scale_;
-      height_px = view_properties_.height * current_scale_;
+  // The outputs (and their scales) are known by now; start at their scale
+  // rather than 1 so the first frame is already the right size.
+  // Start at the compositor's scale (the output's, until it sends one for
+  // the window) so the first frame is already the right size.
+  {
+    const double surface_scale = TargetSurfaceScale();
+    if (surface_scale != surface_scale_) {
+      const int32_t width_s = SurfaceWidth();
+      const int32_t height_s = SurfaceHeight();
+      surface_scale_ = surface_scale;
+      if (!view_properties_.force_scale_factor) {
+        current_scale_ = surface_scale_;
+        SetPhysicalSize(
+            static_cast<int32_t>(std::lround(width_s * surface_scale_)),
+            static_cast<int32_t>(std::lround(height_s * surface_scale_)));
+      }
     }
   }
+
+  if (view_properties_.view_mode == FlutterDesktopViewMode::kFullscreen &&
+      display_max_width_ > 0 && display_max_height_ > 0) {
+    SetPhysicalSize(display_max_width_, display_max_height_);
+  }
+  width_px = GetCurrentWidth();
+  height_px = GetCurrentHeight();
 
   ELINUX_LOG(TRACE) << "Created the Wayland surface: " << width_px << "x"
                     << height_px;
@@ -1435,6 +1526,18 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
 
   wl_surface_add_listener(native_window_->Surface(), &kWlSurfaceListener, this);
 
+  // Follow the compositor's fractional scale when it has one. Both objects
+  // are needed: buffers are then drawn at the physical size with buffer
+  // scale 1, and the viewport maps them to the surface size.
+  if (wp_fractional_scale_manager_ && wp_viewporter_) {
+    wp_viewport_ =
+        wp_viewporter_get_viewport(wp_viewporter_, native_window_->Surface());
+    wp_fractional_scale_ = wp_fractional_scale_manager_v1_get_fractional_scale(
+        wp_fractional_scale_manager_, native_window_->Surface());
+    wp_fractional_scale_v1_add_listener(wp_fractional_scale_,
+                                        &kWpFractionalScaleListener, this);
+  }
+
   xdg_surface_ =
       xdg_wm_base_get_xdg_surface(xdg_wm_base_, native_window_->Surface());
   if (!xdg_surface_) {
@@ -1451,7 +1554,7 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
     xdg_toplevel_set_app_id(xdg_toplevel_, view_properties_.app_id);
   }
   xdg_toplevel_add_listener(xdg_toplevel_, &kXdgToplevelListener, this);
-  wl_surface_set_buffer_scale(native_window_->Surface(), current_scale_);
+  ApplySurfaceScale();
 
   {
     auto* callback = wl_surface_frame(native_window_->Surface());
@@ -1523,6 +1626,18 @@ void ELinuxWindowWayland::DestroyRenderSurface() {
     window_decorations_ = nullptr;
   }
   render_surface_ = nullptr;
+  if (wp_fractional_scale_) {
+    wp_fractional_scale_v1_destroy(wp_fractional_scale_);
+    wp_fractional_scale_ = nullptr;
+  }
+  if (wp_viewport_) {
+    if (native_window_) {
+      native_window_->SetViewport(nullptr, 0);
+    }
+    wp_viewport_destroy(wp_viewport_);
+    wp_viewport_ = nullptr;
+  }
+  surface_uses_viewport_ = false;
   native_window_ = nullptr;
 
   if (xdg_surface_) {
@@ -1573,7 +1688,10 @@ void ELinuxWindowWayland::UpdateFlutterCursor(const std::string& cursor_name) {
       return;
     }
 
-    auto wl_cursor = GetWlCursor(cursor_name, cursor_size_ * current_scale_);
+    // Cursor buffers need an integer scale.
+    const int32_t cursor_scale =
+        std::max(1, static_cast<int32_t>(std::ceil(surface_scale_)));
+    auto wl_cursor = GetWlCursor(cursor_name, cursor_size_ * cursor_scale);
     if (!wl_cursor) {
       return;
     }
@@ -1582,10 +1700,10 @@ void ELinuxWindowWayland::UpdateFlutterCursor(const std::string& cursor_name) {
     if (buffer) {
       wl_pointer_set_cursor(
           cursor_info_.pointer, cursor_info_.serial, wl_cursor_surface_,
-          image->hotspot_x / current_scale_, image->hotspot_y / current_scale_);
+          image->hotspot_x / cursor_scale, image->hotspot_y / cursor_scale);
       wl_surface_attach(wl_cursor_surface_, buffer, 0, 0);
       wl_surface_damage(wl_cursor_surface_, 0, 0, image->width, image->height);
-      wl_surface_set_buffer_scale(wl_cursor_surface_, current_scale_);
+      wl_surface_set_buffer_scale(wl_cursor_surface_, cursor_scale);
       wl_surface_commit(wl_cursor_surface_);
     }
   }
@@ -1740,6 +1858,31 @@ void ELinuxWindowWayland::WlRegistryHandler(wl_registry* wl_registry,
     wl_data_device_manager_ = static_cast<decltype(wl_data_device_manager_)>(
         wl_registry_bind(wl_registry, name, &wl_data_device_manager_interface,
                          wl_data_device_manager_version_));
+    return;
+  }
+
+  if (!strcmp(interface, wp_viewporter_interface.name)) {
+    constexpr uint32_t kMaxVersion = 1;
+    wp_viewporter_ = static_cast<decltype(wp_viewporter_)>(wl_registry_bind(
+        wl_registry, name, &wp_viewporter_interface, kMaxVersion));
+    return;
+  }
+
+  if (!strcmp(interface, zxdg_output_manager_v1_interface.name)) {
+    constexpr uint32_t kMaxVersion = 3;
+    zxdg_output_manager_ =
+        static_cast<decltype(zxdg_output_manager_)>(wl_registry_bind(
+            wl_registry, name, &zxdg_output_manager_v1_interface,
+            std::min(kMaxVersion, version)));
+    return;
+  }
+
+  if (!strcmp(interface, wp_fractional_scale_manager_v1_interface.name)) {
+    constexpr uint32_t kMaxVersion = 1;
+    wp_fractional_scale_manager_ =
+        static_cast<decltype(wp_fractional_scale_manager_)>(wl_registry_bind(
+            wl_registry, name, &wp_fractional_scale_manager_v1_interface,
+            kMaxVersion));
     return;
   }
 
@@ -1978,30 +2121,115 @@ void ELinuxWindowWayland::DismissVirtualKeybaord() {
 }
 
 void ELinuxWindowWayland::UpdateWindowScale() {
-  if (view_properties_.force_scale_factor) {
+  const double surface_scale = TargetSurfaceScale();
+  // A forced scale only sets Flutter's pixel ratio; the surface scale still
+  // follows the compositor.
+  const double scale_factor =
+      view_properties_.force_scale_factor ? current_scale_ : surface_scale;
+  if (surface_scale == surface_scale_ && scale_factor == current_scale_ &&
+      UsesFractionalScale() == surface_uses_viewport_) {
     return;
   }
 
-  double scale_factor = 1.0;
-  for (auto output_id : entered_outputs_) {
-    if (wl_output_scale_factors_.find(output_id) ==
-        wl_output_scale_factors_.end())
-      continue;
-
-    auto output_scale_factor = wl_output_scale_factors_.at(output_id);
-    if (output_scale_factor > scale_factor)
-      scale_factor = output_scale_factor;
-  }
-
-  if (current_scale_ == scale_factor) {
-    return;
-  }
-
-  ELINUX_LOG(TRACE) << "Window scale has changed: " << scale_factor;
+  ELINUX_LOG(INFO) << "Window scale has changed: surface " << surface_scale
+                   << (UsesFractionalScale() ? " (fractional)" : "")
+                   << ", device pixel ratio " << scale_factor;
+  // The window keeps its size in surface coordinates.
+  const int32_t width_s = SurfaceWidth();
+  const int32_t height_s = SurfaceHeight();
+  surface_scale_ = surface_scale;
   current_scale_ = scale_factor;
-
-  wl_surface_set_buffer_scale(native_window_->Surface(), current_scale_);
+  SetPhysicalSize(static_cast<int32_t>(std::lround(width_s * surface_scale_)),
+                  static_cast<int32_t>(std::lround(height_s * surface_scale_)));
+  ApplySurfaceScale();
   request_redraw_ = true;
+}
+
+bool ELinuxWindowWayland::UsesFractionalScale() const {
+  return wp_fractional_scale_manager_ && wp_viewporter_ &&
+         FractionalScale120() > 0;
+}
+
+uint32_t ELinuxWindowWayland::FractionalScale120() const {
+  if (preferred_scale_120_ > 0) {
+    return preferred_scale_120_;
+  }
+  // Max with max, so a rotated output (swapped sides) matches too.
+  const int32_t physical = std::max(display_max_width_, display_max_height_);
+  const int32_t logical =
+      std::max(output_logical_width_, output_logical_height_);
+  if (physical <= 0 || logical <= 0) {
+    return 0;
+  }
+  return static_cast<uint32_t>(std::lround(physical * 120.0 / logical));
+}
+
+double ELinuxWindowWayland::TargetSurfaceScale() const {
+  return UsesFractionalScale() ? FractionalScale120() / 120.0
+                               : static_cast<double>(OutputBufferScale());
+}
+
+int32_t ELinuxWindowWayland::SurfaceWidth() const {
+  return static_cast<int32_t>(std::lround(GetCurrentWidth() / surface_scale_));
+}
+
+int32_t ELinuxWindowWayland::SurfaceHeight() const {
+  return static_cast<int32_t>(
+      std::lround(GetCurrentHeight() / surface_scale_));
+}
+
+void ELinuxWindowWayland::ApplySurfaceScale() {
+  if (!native_window_) {
+    return;
+  }
+  wl_surface* surface = native_window_->Surface();
+  surface_uses_viewport_ = UsesFractionalScale() && wp_viewport_;
+  // The viewport size is set with each frame, from its buffer size (see
+  // NativeWindowWayland::WillSwapBuffers): set here, it would apply to a
+  // frame of the old size still on its way while the window resizes, which
+  // the compositor would show stretched.
+  if (surface_uses_viewport_) {
+    wl_surface_set_buffer_scale(surface, 1);
+    native_window_->SetViewport(wp_viewport_, surface_scale_);
+  } else {
+    wl_surface_set_buffer_scale(
+        surface, static_cast<int32_t>(std::lround(surface_scale_)));
+    native_window_->SetViewport(wp_viewport_, 0);
+  }
+}
+
+int32_t ELinuxWindowWayland::OutputBufferScale() const {
+  int32_t scale = 1;
+  for (const auto& [output_id, output_scale] : wl_output_scale_factors_) {
+    if (entered_outputs_.empty() || entered_outputs_.count(output_id)) {
+      scale = std::max(scale, output_scale);
+    }
+  }
+  return scale;
+}
+
+void ELinuxWindowWayland::SetPhysicalSize(int32_t width_px,
+                                          int32_t height_px) {
+  // Never larger than the display, e.g. a size given in logical pixels for
+  // a smaller scale.
+  if (display_max_width_ > 0 && display_max_height_ > 0) {
+    width_px = std::min(width_px, static_cast<int32_t>(display_max_width_));
+    height_px = std::min(height_px, static_cast<int32_t>(display_max_height_));
+  }
+  if (UsesFractionalScale()) {
+    physical_width_ = width_px;
+    physical_height_ = height_px;
+  } else {
+    // A buffer must be a whole number of surface units.
+    const int32_t buffer_scale =
+        std::max(1, static_cast<int32_t>(std::lround(surface_scale_)));
+    physical_width_ = width_px - width_px % buffer_scale;
+    physical_height_ = height_px - height_px % buffer_scale;
+  }
+  view_properties_.width =
+      static_cast<int32_t>(std::lround(physical_width_ / current_scale_));
+  view_properties_.height =
+      static_cast<int32_t>(std::lround(physical_height_ / current_scale_));
 }
 
 uint32_t ELinuxWindowWayland::WindowDecorationsPhysicalHeight() const {
