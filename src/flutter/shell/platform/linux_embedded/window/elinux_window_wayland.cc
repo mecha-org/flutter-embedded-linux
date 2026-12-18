@@ -26,6 +26,8 @@ namespace {
 constexpr char kZwpTextInputManagerV1[] = "zwp_text_input_manager_v1";
 constexpr char kZwpTextInputManagerV3[] = "zwp_text_input_manager_v3";
 constexpr char kZxdgDecorationManagerV1[] = "zxdg_decoration_manager_v1";
+// Prefix of a Wayland window in the XDG desktop portal's parent_window form.
+constexpr char kWaylandParentWindowPrefix[] = "wayland:";
 
 constexpr char kWlCursorThemeBottomLeftCorner[] = "bottom_left_corner";
 constexpr char kWlCursorThemeBottomRightCorner[] = "bottom_right_corner";
@@ -1100,6 +1102,20 @@ const zxdg_toplevel_decoration_v1_listener
         },
 };
 
+const zxdg_imported_v2_listener ELinuxWindowWayland::kZxdgImportedV2Listener =
+    {
+        .destroyed =
+            [](void* data, zxdg_imported_v2* zxdg_imported_v2) -> void {
+          // The parent window closed, or its handle was never valid. The
+          // compositor has dropped the relationship; release the object.
+          ELINUX_LOG(INFO) << "The parent window is gone or its handle is "
+                              "invalid; the window is no longer attached.";
+          auto self = reinterpret_cast<ELinuxWindowWayland*>(data);
+          zxdg_imported_v2_destroy(zxdg_imported_v2);
+          self->zxdg_imported_v2_ = nullptr;
+        },
+};
+
 ELinuxWindowWayland::ELinuxWindowWayland(
     FlutterDesktopViewProperties view_properties)
     : cursor_info_({"", 0, nullptr}),
@@ -1127,6 +1143,20 @@ ELinuxWindowWayland::ELinuxWindowWayland(
       wp_presentation_clk_id_(UINT32_MAX),
       window_decorations_(nullptr) {
   view_properties_ = view_properties;
+  if (view_properties.parent_window) {
+    const std::string parent_window(view_properties.parent_window);
+    const std::string prefix(kWaylandParentWindowPrefix);
+    if (parent_window.compare(0, prefix.size(), prefix) == 0 &&
+        parent_window.size() > prefix.size()) {
+      parent_window_handle_ = parent_window.substr(prefix.size());
+    } else {
+      ELINUX_LOG(WARNING) << "Ignoring parent window that is not a Wayland "
+                             "window: "
+                          << parent_window;
+    }
+  }
+  // Only the copy above is used; the caller's string need not outlive this.
+  view_properties_.parent_window = nullptr;
   current_scale_ =
       view_properties.force_scale_factor ? view_properties.scale_factor : 1.0;
   SetPhysicalSize(
@@ -1254,6 +1284,16 @@ ELinuxWindowWayland::~ELinuxWindowWayland() {
   if (wp_viewporter_) {
     wp_viewporter_destroy(wp_viewporter_);
     wp_viewporter_ = nullptr;
+  }
+
+  if (zxdg_imported_v2_) {
+    zxdg_imported_v2_destroy(zxdg_imported_v2_);
+    zxdg_imported_v2_ = nullptr;
+  }
+
+  if (zxdg_importer_v2_) {
+    zxdg_importer_v2_destroy(zxdg_importer_v2_);
+    zxdg_importer_v2_ = nullptr;
   }
 
   {
@@ -1554,6 +1594,7 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
     xdg_toplevel_set_app_id(xdg_toplevel_, view_properties_.app_id);
   }
   xdg_toplevel_add_listener(xdg_toplevel_, &kXdgToplevelListener, this);
+  SetParentWindow();
   ApplySurfaceScale();
 
   {
@@ -1620,12 +1661,35 @@ void ELinuxWindowWayland::CreateDecoration(int32_t width_dip,
       view_properties_.enable_vsync);
 }
 
+void ELinuxWindowWayland::SetParentWindow() {
+  if (parent_window_handle_.empty()) {
+    return;
+  }
+  if (!zxdg_importer_v2_) {
+    ELINUX_LOG(WARNING) << "The compositor does not support xdg-foreign; "
+                           "opening without a parent window.";
+    return;
+  }
+  // Set before the first commit so the window is never shown unattached. An
+  // invalid handle makes the compositor send destroyed, and the window stays
+  // an ordinary toplevel.
+  zxdg_imported_v2_ = zxdg_importer_v2_import_toplevel(
+      zxdg_importer_v2_, parent_window_handle_.c_str());
+  zxdg_imported_v2_add_listener(zxdg_imported_v2_, &kZxdgImportedV2Listener,
+                                this);
+  zxdg_imported_v2_set_parent_of(zxdg_imported_v2_, native_window_->Surface());
+}
+
 void ELinuxWindowWayland::DestroyRenderSurface() {
   // destroy the main surface before destroying the client window on Wayland.
   if (window_decorations_) {
     window_decorations_ = nullptr;
   }
   render_surface_ = nullptr;
+  if (zxdg_imported_v2_) {
+    zxdg_imported_v2_destroy(zxdg_imported_v2_);
+    zxdg_imported_v2_ = nullptr;
+  }
   if (wp_fractional_scale_) {
     wp_fractional_scale_v1_destroy(wp_fractional_scale_);
     wp_fractional_scale_ = nullptr;
@@ -1892,6 +1956,14 @@ void ELinuxWindowWayland::WlRegistryHandler(wl_registry* wl_registry,
         wl_registry, name, &wp_presentation_interface, kMaxVersion));
     wp_presentation_add_listener(wp_presentation_, &kWpPresentationListener,
                                  this);
+    return;
+  }
+
+  if (!strcmp(interface, zxdg_importer_v2_interface.name)) {
+    constexpr uint32_t kMaxVersion = 1;
+    zxdg_importer_v2_ = static_cast<decltype(zxdg_importer_v2_)>(
+        wl_registry_bind(wl_registry, name, &zxdg_importer_v2_interface,
+                         kMaxVersion));
     return;
   }
 
