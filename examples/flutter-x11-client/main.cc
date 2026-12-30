@@ -32,6 +32,10 @@ int main(int argc, char** argv) {
   view_properties.view_rotation = options.WindowRotation();
   view_properties.title = options.WindowTitle();
   view_properties.app_id = options.WindowAppID();
+  if (!options.ParentWindow().empty()) {
+    view_properties.parent_window = options.ParentWindow();
+  }
+  view_properties.modal = options.IsModal();
   view_properties.use_mouse_cursor = options.IsUseMouseCursor();
   view_properties.use_onscreen_keyboard = options.IsUseOnscreenKeyboard();
   view_properties.use_window_decoration = options.IsUseWindowDecoraation();

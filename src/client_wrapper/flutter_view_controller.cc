@@ -35,6 +35,11 @@ FlutterViewController::FlutterViewController(
   c_view_properties.app_id = view_properties.app_id.has_value()
                                  ? (*view_properties.app_id).c_str()
                                  : nullptr;
+  c_view_properties.parent_window =
+      view_properties.parent_window.has_value()
+          ? (*view_properties.parent_window).c_str()
+          : nullptr;
+  c_view_properties.modal = view_properties.modal;
   c_view_properties.use_mouse_cursor = view_properties.use_mouse_cursor;
   c_view_properties.use_onscreen_keyboard =
       view_properties.use_onscreen_keyboard;

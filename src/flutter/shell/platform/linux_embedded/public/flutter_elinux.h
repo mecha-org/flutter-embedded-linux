@@ -96,6 +96,17 @@ typedef struct {
   // app ID that matches the basename of the application's .desktop file.
   const char* app_id;
 
+  // Another client's window to attach this view to, in the XDG desktop
+  // portal's "<type>:<handle>" form. The Wayland backend uses
+  // "wayland:<xdg-foreign handle>" and makes this view a child of that
+  // window; other values are ignored. Null means no parent.
+  const char* parent_window;
+
+  // Asks the compositor to treat this view as a modal dialog of its parent
+  // window (xdg-dialog), so the parent takes no input while it is open.
+  // Wayland only.
+  bool modal;
+
   // Uses mouse cursor.
   bool use_mouse_cursor;
 

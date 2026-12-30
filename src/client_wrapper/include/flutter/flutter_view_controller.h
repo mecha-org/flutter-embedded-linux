@@ -66,6 +66,14 @@ class FlutterViewController {
     // app ID that matches the basename of the application's .desktop file.
     std::optional<std::string> app_id;
 
+    // Another client's window to attach this view to, in the XDG desktop
+    // portal's "<type>:<handle>" form, e.g. "wayland:<xdg-foreign handle>".
+    std::optional<std::string> parent_window;
+
+    // Asks the compositor to treat this view as a modal dialog of its parent
+    // window. Wayland only.
+    bool modal;
+
     // Uses mouse cursor.
     bool use_mouse_cursor;
 

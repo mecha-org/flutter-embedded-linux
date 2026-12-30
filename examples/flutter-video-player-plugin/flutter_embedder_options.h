@@ -54,6 +54,13 @@ class FlutterEmbedderOptions {
                              false);
     options_.AddInt("width", "w", "Window width", 1280, false);
     options_.AddInt("height", "h", "Window height", 720, false);
+    options_.AddString("parent-window", "p",
+                       "Window of another client to attach to, as the XDG "
+                       "desktop portal gives it (wayland:<handle>)",
+                       "", false);
+    options_.AddWithoutValue("modal", "m",
+                             "Open as a modal dialog of the parent window",
+                             false);
 #endif
   }
   ~FlutterEmbedderOptions() = default;
@@ -127,6 +134,8 @@ class FlutterEmbedderOptions {
             : flutter::FlutterViewController::ViewMode::kNormal;
     window_width_ = options_.GetValue<int>("width");
     window_height_ = options_.GetValue<int>("height");
+    parent_window_ = options_.GetValue<std::string>("parent-window");
+    modal_ = options_.Exist("modal");
 #endif
 
     return true;
@@ -140,6 +149,12 @@ class FlutterEmbedderOptions {
   }
   std::string WindowAppID() const {
     return window_app_id_;
+  }
+  std::string ParentWindow() const {
+    return parent_window_;
+  }
+  bool IsModal() const {
+    return modal_;
   }
   bool IsUseMouseCursor() const {
     return use_mouse_cursor_;
@@ -184,6 +199,8 @@ class FlutterEmbedderOptions {
   std::string bundle_path_;
   std::string window_title_;
   std::string window_app_id_;
+  std::string parent_window_;
+  bool modal_ = false;
   bool use_mouse_cursor_ = true;
   bool use_onscreen_keyboard_ = false;
   bool use_window_decoration_ = false;

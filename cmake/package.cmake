@@ -33,7 +33,10 @@ elseif(${BACKEND_TYPE} STREQUAL "X11")
   pkg_check_modules(X11 REQUIRED x11)
 else()
   # Wayland backend
-  pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
+  # Not needed when WAYLAND_PROTOCOLS_DATADIR is given (see build.cmake).
+  if(NOT WAYLAND_PROTOCOLS_DATADIR)
+    pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
+  endif()
   pkg_check_modules(WAYLAND_CLIENT REQUIRED wayland-client>=1.16.0)
   pkg_check_modules(WAYLAND_CURSOR REQUIRED wayland-cursor>=1.16.0)
   pkg_check_modules(WAYLAND_EGL REQUIRED wayland-egl>=1.16.0)

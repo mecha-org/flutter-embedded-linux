@@ -9,6 +9,7 @@
 #include <wayland-cursor.h>
 
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -26,6 +27,8 @@ extern "C" {
 #include "wayland/protocols/text-input-unstable-v1-client-protocol.h"
 #include "wayland/protocols/text-input-unstable-v3-client-protocol.h"
 #include "wayland/protocols/xdg-decoration-unstable-v1-protocol.h"
+#include "wayland/protocols/xdg-dialog-v1-client-protocol.h"
+#include "wayland/protocols/xdg-foreign-unstable-v2-client-protocol.h"
 #include "wayland/protocols/xdg-output-unstable-v1-client-protocol.h"
 #include "wayland/protocols/viewporter-client-protocol.h"
 #include "wayland/protocols/xdg-shell-client-protocol.h"
@@ -152,6 +155,14 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
   // buffer scale, and the viewport size when the scale is fractional.
   void ApplySurfaceScale();
 
+  // Makes the window a child of the parent window from the view properties,
+  // through xdg-foreign, when there is one and the compositor supports it.
+  void SetParentWindow();
+
+  // Marks the window as a modal dialog through xdg-dialog, when the view
+  // properties ask for it and the compositor supports it.
+  void SetModal();
+
   // Integer scale of the outputs the window is on (the largest), or of all
   // known outputs before the window has entered one.
   int32_t OutputBufferScale() const;
@@ -182,6 +193,7 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
       kWpPresentationFeedbackListener;
   static const zxdg_toplevel_decoration_v1_listener
       kZxdgToplevelDecorationV1Listener;
+  static const zxdg_imported_v2_listener kZxdgImportedV2Listener;
   static constexpr size_t kDefaultPointerSize = 24;
 
   std::unique_ptr<NativeWindowWayland> native_window_;
@@ -251,6 +263,17 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
   // xdg-decoration protocol for window decoration (server-side).
   zxdg_decoration_manager_v1* zxdg_decoration_manager_v1_ = nullptr;
   zxdg_toplevel_decoration_v1* zxdg_toplevel_decoration_v1_ = nullptr;
+
+  // xdg-foreign protocol: makes this window a child of another client's
+  // window, named by view_properties.parent_window.
+  zxdg_importer_v2* zxdg_importer_v2_ = nullptr;
+  zxdg_imported_v2* zxdg_imported_v2_ = nullptr;
+  // The xdg-foreign handle of the parent window; empty when there is none.
+  std::string parent_window_handle_;
+
+  // xdg-dialog protocol: marks this window as a modal dialog of its parent.
+  xdg_wm_dialog_v1* xdg_wm_dialog_v1_ = nullptr;
+  xdg_dialog_v1* xdg_dialog_v1_ = nullptr;
 
   // Frame information for Vsync events.
   wp_presentation* wp_presentation_;
