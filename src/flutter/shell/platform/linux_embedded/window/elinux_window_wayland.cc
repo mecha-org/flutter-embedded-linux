@@ -1653,7 +1653,14 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
 
   // Wait for making sure that xdg_surface has been configured.
   while (wait_for_configure_) {
-    wl_display_dispatch(wl_display_);
+    // -1 means the connection is gone (for example after a protocol error);
+    // it never recovers, so stop instead of spinning.
+    if (wl_display_dispatch(wl_display_) == -1) {
+      ELINUX_LOG(ERROR) << "Lost the Wayland connection while waiting for "
+                           "the first configure: error "
+                        << wl_display_get_error(wl_display_);
+      return false;
+    }
   }
 
   return true;
