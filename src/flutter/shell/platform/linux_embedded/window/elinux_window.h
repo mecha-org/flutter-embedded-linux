@@ -22,12 +22,14 @@ class ELinuxWindow {
 
   // Get current window width in physical pixels.
   uint32_t GetCurrentWidth() const {
-    return view_properties_.width * current_scale_;
+    return physical_width_ > 0 ? physical_width_
+                               : view_properties_.width * current_scale_;
   }
 
   // Get current window height in physical pixels.
   uint32_t GetCurrentHeight() const {
-    return view_properties_.height * current_scale_;
+    return physical_height_ > 0 ? physical_height_
+                                : view_properties_.height * current_scale_;
   }
 
   void SetRotation(FlutterDesktopViewRotation rotation) {
@@ -60,6 +62,12 @@ class ELinuxWindow {
   int32_t display_max_height_ = -1;
   int32_t frame_rate_ = 60000;
   double current_scale_ = 1.0;
+  // Window size in physical pixels, when a backend tracks it exactly (the
+  // Wayland backend, where a fractional current_scale_ would otherwise round
+  // view_properties_ * current_scale_ off the real buffer size). -1 = derive
+  // it from view_properties_.
+  int32_t physical_width_ = -1;
+  int32_t physical_height_ = -1;
   uint16_t current_rotation_ = 0;
   // The x coordinate of the pointer in physical pixels.
   double pointer_x_ = 0;
