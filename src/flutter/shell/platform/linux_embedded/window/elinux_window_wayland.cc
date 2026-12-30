@@ -1286,6 +1286,16 @@ ELinuxWindowWayland::~ELinuxWindowWayland() {
     wp_viewporter_ = nullptr;
   }
 
+  if (xdg_dialog_v1_) {
+    xdg_dialog_v1_destroy(xdg_dialog_v1_);
+    xdg_dialog_v1_ = nullptr;
+  }
+
+  if (xdg_wm_dialog_v1_) {
+    xdg_wm_dialog_v1_destroy(xdg_wm_dialog_v1_);
+    xdg_wm_dialog_v1_ = nullptr;
+  }
+
   if (zxdg_imported_v2_) {
     zxdg_imported_v2_destroy(zxdg_imported_v2_);
     zxdg_imported_v2_ = nullptr;
@@ -1595,6 +1605,7 @@ bool ELinuxWindowWayland::CreateRenderSurface(int32_t width_px,
   }
   xdg_toplevel_add_listener(xdg_toplevel_, &kXdgToplevelListener, this);
   SetParentWindow();
+  SetModal();
   ApplySurfaceScale();
 
   {
@@ -1680,12 +1691,31 @@ void ELinuxWindowWayland::SetParentWindow() {
   zxdg_imported_v2_set_parent_of(zxdg_imported_v2_, native_window_->Surface());
 }
 
+void ELinuxWindowWayland::SetModal() {
+  if (!view_properties_.modal) {
+    return;
+  }
+  if (!xdg_wm_dialog_v1_) {
+    ELINUX_LOG(WARNING) << "The compositor does not support xdg-dialog; "
+                           "opening as a non-modal window.";
+    return;
+  }
+  // Like the parent, set before the first commit.
+  xdg_dialog_v1_ = xdg_wm_dialog_v1_get_xdg_dialog(xdg_wm_dialog_v1_,
+                                                   xdg_toplevel_);
+  xdg_dialog_v1_set_modal(xdg_dialog_v1_);
+}
+
 void ELinuxWindowWayland::DestroyRenderSurface() {
   // destroy the main surface before destroying the client window on Wayland.
   if (window_decorations_) {
     window_decorations_ = nullptr;
   }
   render_surface_ = nullptr;
+  if (xdg_dialog_v1_) {
+    xdg_dialog_v1_destroy(xdg_dialog_v1_);
+    xdg_dialog_v1_ = nullptr;
+  }
   if (zxdg_imported_v2_) {
     zxdg_imported_v2_destroy(zxdg_imported_v2_);
     zxdg_imported_v2_ = nullptr;
@@ -1963,6 +1993,14 @@ void ELinuxWindowWayland::WlRegistryHandler(wl_registry* wl_registry,
     constexpr uint32_t kMaxVersion = 1;
     zxdg_importer_v2_ = static_cast<decltype(zxdg_importer_v2_)>(
         wl_registry_bind(wl_registry, name, &zxdg_importer_v2_interface,
+                         kMaxVersion));
+    return;
+  }
+
+  if (!strcmp(interface, xdg_wm_dialog_v1_interface.name)) {
+    constexpr uint32_t kMaxVersion = 1;
+    xdg_wm_dialog_v1_ = static_cast<decltype(xdg_wm_dialog_v1_)>(
+        wl_registry_bind(wl_registry, name, &xdg_wm_dialog_v1_interface,
                          kMaxVersion));
     return;
   }

@@ -92,6 +92,11 @@ else()
     CODE_FILE "${_wayland_protocols_src_dir}/xdg-foreign-unstable-v2-protocol.c"
     HEADER_FILE "${_wayland_protocols_src_dir}/xdg-foreign-unstable-v2-client-protocol.h")
 
+  generate_wayland_client_protocol(
+    PROTOCOL_FILE "${_wayland_protocols_xml_dir}/staging/xdg-dialog/xdg-dialog-v1.xml"
+    CODE_FILE "${_wayland_protocols_src_dir}/xdg-dialog-v1-protocol.c"
+    HEADER_FILE "${_wayland_protocols_src_dir}/xdg-dialog-v1-client-protocol.h")
+
   add_definitions(-DFLUTTER_TARGET_BACKEND_WAYLAND)
   add_definitions(-DDISPLAY_BACKEND_TYPE_WAYLAND)
   set(DISPLAY_BACKEND_SRC
@@ -104,6 +109,7 @@ else()
     "${_wayland_protocols_src_dir}/fractional-scale-v1-protocol.c"
     "${_wayland_protocols_src_dir}/xdg-output-unstable-v1-protocol.c"
     "${_wayland_protocols_src_dir}/xdg-foreign-unstable-v2-protocol.c"
+    "${_wayland_protocols_src_dir}/xdg-dialog-v1-protocol.c"
     "src/flutter/shell/platform/linux_embedded/window/elinux_window_wayland.cc"
     "src/flutter/shell/platform/linux_embedded/window/native_window_wayland.cc"
     "src/flutter/shell/platform/linux_embedded/window/native_window_wayland_decoration.cc"

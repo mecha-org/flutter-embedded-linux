@@ -27,6 +27,7 @@ extern "C" {
 #include "wayland/protocols/text-input-unstable-v1-client-protocol.h"
 #include "wayland/protocols/text-input-unstable-v3-client-protocol.h"
 #include "wayland/protocols/xdg-decoration-unstable-v1-protocol.h"
+#include "wayland/protocols/xdg-dialog-v1-client-protocol.h"
 #include "wayland/protocols/xdg-foreign-unstable-v2-client-protocol.h"
 #include "wayland/protocols/xdg-output-unstable-v1-client-protocol.h"
 #include "wayland/protocols/viewporter-client-protocol.h"
@@ -158,6 +159,10 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
   // through xdg-foreign, when there is one and the compositor supports it.
   void SetParentWindow();
 
+  // Marks the window as a modal dialog through xdg-dialog, when the view
+  // properties ask for it and the compositor supports it.
+  void SetModal();
+
   // Integer scale of the outputs the window is on (the largest), or of all
   // known outputs before the window has entered one.
   int32_t OutputBufferScale() const;
@@ -265,6 +270,10 @@ class ELinuxWindowWayland : public ELinuxWindow, public WindowBindingHandler {
   zxdg_imported_v2* zxdg_imported_v2_ = nullptr;
   // The xdg-foreign handle of the parent window; empty when there is none.
   std::string parent_window_handle_;
+
+  // xdg-dialog protocol: marks this window as a modal dialog of its parent.
+  xdg_wm_dialog_v1* xdg_wm_dialog_v1_ = nullptr;
+  xdg_dialog_v1* xdg_dialog_v1_ = nullptr;
 
   // Frame information for Vsync events.
   wp_presentation* wp_presentation_;

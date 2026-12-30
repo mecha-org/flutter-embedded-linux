@@ -70,6 +70,10 @@ class FlutterViewController {
     // portal's "<type>:<handle>" form, e.g. "wayland:<xdg-foreign handle>".
     std::optional<std::string> parent_window;
 
+    // Asks the compositor to treat this view as a modal dialog of its parent
+    // window. Wayland only.
+    bool modal;
+
     // Uses mouse cursor.
     bool use_mouse_cursor;
 
