@@ -38,7 +38,11 @@ elseif(${BACKEND_TYPE} STREQUAL "X11")
     "src/flutter/shell/platform/linux_embedded/window/native_window_x11.cc")
 else()
   include(cmake/generate_wayland_protocols.cmake)
-  pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
+  # Overridable: the XMLs are architecture-independent, and cross sysroots
+  # often lack wayland-protocols.
+  if(NOT WAYLAND_PROTOCOLS_DATADIR)
+    pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
+  endif()
   set(_wayland_protocols_xml_dir "${WAYLAND_PROTOCOLS_DATADIR}")
   set(_wayland_protocols_src_dir "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/wayland/protocols")
   file(MAKE_DIRECTORY "${_wayland_protocols_src_dir}")
@@ -269,7 +273,9 @@ if(${BACKEND_TYPE} MATCHES "^DRM-(GBM|EGLSTREAM)$")
   endif()
 endif()
 
-set(FLUTTER_EMBEDDER_LIB "${CMAKE_CURRENT_SOURCE_DIR}/build/libflutter_engine.so")
+# Overridable so cross builds can link the target architecture's engine.
+set(FLUTTER_EMBEDDER_LIB "${CMAKE_CURRENT_SOURCE_DIR}/build/libflutter_engine.so"
+    CACHE FILEPATH "libflutter_engine.so to link against")
 set(CMAKE_SKIP_RPATH true)
 target_link_libraries(${TARGET}
   PRIVATE

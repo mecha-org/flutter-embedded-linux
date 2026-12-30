@@ -50,6 +50,18 @@ FlutterRendererConfig GetRendererConfig() {
     if (!host->view()) {
       return false;
     }
+    FlutterPresentInfo modified_info = *info;
+    FlutterRect texture_damage;
+    FlutterRect frame_damage_rect;
+    if (host->texture_registrar() &&
+        host->texture_registrar()->GetAndClearPendingDamage(&texture_damage)) {
+      frame_damage_rect = texture_damage;
+      modified_info.frame_damage.num_rects = 1;
+      modified_info.frame_damage.damage = &frame_damage_rect;
+      // Keep Flutter's buffer damage: it includes the damage history needed
+      // when the EGL surface reuses an older swapchain buffer.
+      return host->view()->PresentWithInfo(&modified_info);
+    }
     return host->view()->PresentWithInfo(info);
   };
   config.open_gl.populate_existing_damage =

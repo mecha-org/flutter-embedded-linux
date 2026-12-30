@@ -11,6 +11,7 @@
 
 #include "flutter/fml/closure.h"
 #include "flutter/shell/platform/common/public/flutter_texture_registrar.h"
+#include "flutter/shell/platform/embedder/embedder.h"
 #include "flutter/shell/platform/linux_embedded/external_texture.h"
 
 namespace flutter {
@@ -35,6 +36,19 @@ class FlutterELinuxTextureRegistrar {
   // Returns true on success.
   bool MarkTextureFrameAvailable(int64_t texture_id);
 
+  // Notifies the engine about a new frame being available with damage rects.
+  // The current presentation path uses these as output-surface coordinates,
+  // so the texture must fill the view at the origin with a 1:1 scale.
+  // Returns true on success.
+  bool MarkTextureFrameAvailableWithDamage(
+      int64_t texture_id,
+      size_t num_rects,
+      const FlutterDesktopRect* damage_rects);
+
+  // Retrieves and clears any pending external texture damage.
+  // Returns true if pending damage was present.
+  bool GetAndClearPendingDamage(FlutterRect* out_damage);
+
   // Attempts to populate the given |texture| by copying the
   // contents of the texture identified by |texture_id|.
   // Returns true on success.
@@ -54,6 +68,10 @@ class FlutterELinuxTextureRegistrar {
   std::unordered_map<int64_t, std::unique_ptr<flutter::ExternalTexture>>
       textures_;
   std::mutex map_mutex_;
+
+  std::mutex damage_mutex_;
+  FlutterRect pending_damage_ = {};
+  bool has_pending_damage_ = false;
 
   int64_t EmplaceTexture(std::unique_ptr<ExternalTexture> texture);
 } SWIFT_UNSAFE_REFERENCE;

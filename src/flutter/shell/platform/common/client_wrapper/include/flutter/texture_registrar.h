@@ -128,6 +128,15 @@ class TextureRegistrar {
   // the callback that was provided upon creating the texture.
   virtual bool MarkTextureFrameAvailable(int64_t texture_id) = 0;
 
+  // Notifies the flutter engine that the texture object corresponding
+  // to |texture_id| needs to render a new frame with dirty damage rects.
+  virtual bool MarkTextureFrameAvailableWithDamage(
+      int64_t texture_id,
+      size_t num_rects,
+      const FlutterDesktopRect* damage_rects) {
+    return MarkTextureFrameAvailable(texture_id);
+  }
+
   // Asynchronously unregisters an existing texture object.
   // Upon completion, the optional |callback| gets invoked.
   virtual void UnregisterTexture(int64_t texture_id,
